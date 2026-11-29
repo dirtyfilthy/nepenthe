@@ -52,3 +52,18 @@ test("tags, and a slug when the file has one, are compared too", async () => {
   const wanted = { ...file(), tags: ["privacy", "container"], slug: "nepenthe" };
   assert.deepEqual(patchBody(listingChanges(wanted, live)), { slug: "nepenthe", tags: ["privacy", "container"] });
 });
+
+test("the store's stock icon counts as having no icon", async () => {
+  const { hasDefaultIcon } = await tool;
+  assert.equal(hasDefaultIcon({ icon_url: "https://addons.mozilla.org/static-server/img/addon-icons/default-64.png" }), true);
+  assert.equal(hasDefaultIcon({ icon_url: "https://addons.mozilla.org/user-media/addon_icons/2/2971234-64.png?modified=abc" }), false);
+});
+
+test("amo-icon.png is what icons/icon.svg draws", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { drawIcon } = await import("../tools/build-icon.mjs");
+  const root = path.join(__dirname, "..");
+  const drawn = drawIcon(fs.readFileSync(path.join(root, "icons/icon.svg"), "utf8"));
+  assert.ok(drawn.equals(fs.readFileSync(path.join(root, "amo-icon.png"))), "run `npm run build-icon` after changing icons/icon.svg");
+});

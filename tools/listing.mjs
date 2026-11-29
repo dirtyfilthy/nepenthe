@@ -4,15 +4,18 @@
 //
 //   node tools/listing.mjs          show what differs between the file and the store
 //   node tools/listing.mjs --push   send the fields that differ to the store
+//   node tools/listing.mjs --icon   also count the icon as differing (add --push to send it)
 //
 // Covers summary, description, homepage and tags, plus name and slug if the file
 // has them. Categories and the license are left alone: they're only sent with a release.
+// The icon is amo-icon.png. The store re-encodes what it's sent, so the tool can only
+// tell that the store has no icon at all; after redrawing the icon, send it with --icon.
 // Needs the addons.mozilla.org API keys in the environment or the macOS keychain (see README).
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadAmoKeys, MISSING_KEYS_HELP } from "./amo-keys.mjs";
-import { getAddon, patchAddon } from "./amo-api.mjs";
+import { getAddon, patchAddon, uploadIcon } from "./amo-api.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -69,6 +72,9 @@ export function listingChanges(file, live) {
   return changes;
 }
 
+// True while the listing shows the store's stock puzzle piece instead of an icon of its own.
+export const hasDefaultIcon = (live) => /\/addon-icons\/default-\d+\.png/.test(live.icon_url ?? "");
+
 // The body of the PATCH: only the fields that differ.
 export function patchBody(changes) {
   const body = {};
@@ -86,15 +92,16 @@ function die(message) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const unknown = args.find((a) => a !== "--push");
-  if (unknown) die(`don't know "${unknown}". The only option is --push.`);
+  const unknown = args.find((a) => a !== "--push" && a !== "--icon");
+  if (unknown) die(`don't know "${unknown}". The options are --push and --icon.`);
   if (!loadAmoKeys()) die(MISSING_KEYS_HELP);
 
   try {
     const file = JSON.parse(readFileSync(join(ROOT, "amo-metadata.json"), "utf8"));
     const live = await getAddon();
     const changes = listingChanges(file, live);
-    if (!changes.length) {
+    const sendIcon = args.includes("--icon") || hasDefaultIcon(live);
+    if (!changes.length && !sendIcon) {
       console.log(`The listing already matches amo-metadata.json.  ${live.url}`);
     } else {
       for (const { field, removed, added } of changes) {
@@ -103,12 +110,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         for (const line of added) console.log(`  + ${line}`);
         console.log("");
       }
+      if (sendIcon) {
+        console.log("icon");
+        console.log(`  - ${hasDefaultIcon(live) ? "the store's default puzzle piece" : live.icon_url}`);
+        console.log("  + amo-icon.png\n");
+      }
       if (!args.includes("--push")) {
-        console.log("Lines with - are on the store now; lines with + are in amo-metadata.json.");
+        console.log("Lines with - are on the store now; lines with + are in amo-metadata.json or amo-icon.png.");
         console.log("Nothing was changed. Run `npm run listing -- --push` to update the store.");
       } else {
         // The address comes from the answer, since a new slug changes it.
-        const updated = await patchAddon(patchBody(changes));
+        let updated = changes.length ? await patchAddon(patchBody(changes)) : live;
+        if (sendIcon) updated = await uploadIcon(readFileSync(join(ROOT, "amo-icon.png")));
         console.log(`Updated the listing.  ${updated.url ?? live.url}`);
       }
     }
