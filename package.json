@@ -9,6 +9,7 @@
     "test": "node --test test/*.test.cjs",
     "e2e": "node test/e2e.mjs",
     "build-psl": "node tools/build-psl.mjs",
+    "build-icon": "node tools/build-icon.mjs",
     "package": "rm -f nepenthe.zip && zip -r -q nepenthe.zip manifest.json src options icons && echo nepenthe.zip",
     "sign": "node tools/sign.mjs",
     "install-signed": "node tools/install-signed.mjs",

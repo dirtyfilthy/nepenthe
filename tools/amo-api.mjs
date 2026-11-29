@@ -42,6 +42,20 @@ export async function patchAddon(fields) {
   return res.json();
 }
 
+// Replaces the listing's icon. png is the file's bytes; the store wants a square PNG
+// and makes its own smaller sizes from it. Like patchAddon, no version and no review.
+export async function uploadIcon(png) {
+  const form = new FormData();
+  form.append("icon", new Blob([png], { type: "image/png" }), "icon.png");
+  const res = await fetch(`${API}/addons/addon/${encodeURIComponent(addonId())}/`, {
+    method: "PATCH",
+    headers: { Authorization: `JWT ${token()}` },
+    body: form,
+  });
+  if (!res.ok) throw new Error(`addons.mozilla.org said HTTP ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
 // Every uploaded version, listed and unlisted, newest first:
 // [{ version, channel, status, created }]. status is the file's review status,
 // e.g. "unreviewed" (waiting for review), "public" or "disabled".
