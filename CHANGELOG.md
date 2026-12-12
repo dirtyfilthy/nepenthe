@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The settings page says what stays behind.** Under "What disappears" it now notes that Firefox keeps a folder named after each site that stored something, and site permissions, with a link to the full list of what Nepenthe can't erase.
+- The description in Firefox's add-ons manager names what is deleted (history, cookies, local storage and cache) instead of saying "site data", because Firefox doesn't let an extension delete everything a site stores.
+
 ## 0.1.6 (2026-11-20)
 
 - **Cookies in containers you aren't using are now deleted.** Firefox only tells an extension about a container while one of its tabs is open, so a stale site's cookies in a container with no tab open were skipped until you next used that container. Nepenthe now asks Firefox for the full list of containers on every check, which needs the container permission. Found by reading the code of [Dustpan](https://addons.mozilla.org/firefox/addon/dustpan-cookie-cleaner/), a cookie cleaner by C4rcer that works around the same Firefox behaviour. Thank you.
