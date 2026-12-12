@@ -47,6 +47,12 @@ const GROUPS = [
         anchors: ["Turn off search and form history"],
         from: (r) => section(r, "Turn off search and form history").body,
       },
+      {
+        title: "Clear leftover site storage",
+        blurb: "remove the storage folders Firefox won't let an extension delete.",
+        anchors: ["Clear leftover site storage"],
+        from: (r) => section(r, "Clear leftover site storage").body,
+      },
     ],
   },
   {

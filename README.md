@@ -61,7 +61,9 @@ These are limits of what Firefox lets extensions do:
 - **Site permissions and per-site settings,** such as notifications, camera, zoom and cookie exceptions, plus **HSTS records.** Extensions can't reach these.
 - **Bookmarks and saved passwords.** These are kept on purpose. A bookmarked page loses its visits but the bookmark stays.
 - **Clearing one site's cache.** Firefox's per-site cache clearing silently does nothing, because network partitioning (on by default) stores every cache entry under the top-level site and the per-site delete doesn't match those entries. So whenever a site expires, Nepenthe clears the whole HTTP cache. Pages load a little slower until the cache refills, but no cached file outlives its site.
-- **Storage that third-party iframes kept under a stale site.** Their cookies are deleted, but their localStorage and IndexedDB can't be targeted. Data with no cookie and no history entry is invisible to extensions.
+- **A site's storage folder, and anything in it besides localStorage and IndexedDB.** Firefox keeps each site's stored data in a folder named after the site, inside your profile. An extension can empty the localStorage and IndexedDB parts and nothing else: Cache API and file-system (OPFS) data stay, and so does the folder, even when it's empty. So the names of sites that stored something stay on disk after their history and cookies are gone. [Clear leftover site storage](#clear-leftover-site-storage) says how to remove them.
+- **Storage that third-party iframes kept under a stale site.** Their cookies are deleted, but their storage is filed under the iframe's own address, which Nepenthe never sees, so it can't be targeted. The folder's name includes the site the iframe was embedded in.
+- **Storage from before Nepenthe was installed,** for sites that had no history entry and no cookie left by then. Data with neither is invisible to extensions.
 - **Firefox Sync.** Other devices keep whatever they already synced.
 - **If Firefox is set to "Never remember history",** no site ever counts as active, so every site not open in a tab loses its cookies on each run. The preview warns about this.
 
@@ -79,6 +81,16 @@ Older Firefox versions show a "Firefox will" menu instead: set it to **Use custo
 On any version, you can instead set `browser.formfill.enable` to `false` in `about:config`.
 
 Turning it off stops Firefox saving new entries. It doesn't erase what's already saved. To erase that, click **Clear all saved search and form history** on Nepenthe's settings page. It removes every entry at once, because Firefox can't remove them by age. Saved passwords, addresses and cards aren't touched.
+
+## Clear leftover site storage
+
+Firefox keeps a folder for every site that has stored anything, in `storage/default` inside your profile. An extension can't delete those folders (see [What it can't erase](#what-it-cant-erase)), but Firefox's own settings can. Open Firefox Settings (`about:preferences`), go to **Privacy & Security** and find **Browsing data**:
+
+- **Clear data for specific sites** lists the sites that still hold data and when each was last used. Removing a site there deletes its folders. Folders that are already empty aren't listed.
+- **Clear browsing data**, with **Cookies and site data** ticked and the time range set to **Everything**, deletes every folder, empty ones included. It also signs you out of every site. Doing it once after installing Nepenthe removes what was left from before.
+- **Clear cookies and site data every time you close Firefox** does the same on each exit. **Manage exceptions** takes the sites to leave alone.
+
+Older Firefox versions call these **Manage Data**, **Clear Data** and **Delete cookies and site data when Firefox is closed**, under **Cookies and Site Data**.
 
 ## Development
 
