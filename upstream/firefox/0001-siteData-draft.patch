@@ -1,0 +1,291 @@
+From e7a406d37f543754d7be6e71d5a7144c530a197d Mon Sep 17 00:00:00 2001
+From: Caleb Anderson <dirtyfilthee@gmail.com>
+Date: Sat, 12 Dec 2026 22:49:30 +1100
+Subject: [PATCH] DRAFT, reference only, do not submit: browsingData siteData
+ type
+
+---
+ .../extensions/parent/ext-browsingData.js     |  37 +++++
+ .../extensions/schemas/browsing_data.json     |   5 +
+ .../test/mochitest/file_siteData.html         |  32 +++++
+ .../test/mochitest/mochitest-common.toml      |   7 +
+ .../test_ext_browsingData_siteData.html       | 132 ++++++++++++++++++
+ 5 files changed, 213 insertions(+)
+ create mode 100644 toolkit/components/extensions/test/mochitest/file_siteData.html
+ create mode 100644 toolkit/components/extensions/test/mochitest/test_ext_browsingData_siteData.html
+
+diff --git a/toolkit/components/extensions/parent/ext-browsingData.js b/toolkit/components/extensions/parent/ext-browsingData.js
+index 5ee13f271e09..fa590196cae3 100644
+--- a/toolkit/components/extensions/parent/ext-browsingData.js
++++ b/toolkit/components/extensions/parent/ext-browsingData.js
+@@ -282,6 +282,41 @@ const clearServiceWorkers = options => {
+   );
+ };
+ 
++const clearSiteData = async function (options) {
++  if (options.since) {
++    return Promise.reject({
++      message: "Firefox does not support clearing siteData with 'since'.",
++    });
++  }
++
++  const flags = Ci.nsIClearDataService.CLEAR_DOM_STORAGES;
++  const clear = method =>
++    new Promise((resolve, reject) => {
++      method(failedFlags => {
++        if (failedFlags) {
++          reject({ message: "Clear siteData failed" });
++        } else {
++          resolve();
++        }
++      });
++    });
++
++  if (!options.hostnames) {
++    return clear(callback => Services.clearData.deleteData(flags, callback));
++  }
++
++  const sites = new Set(
++    options.hostnames.map(host => Services.eTLD.getSchemelessSiteFromHost(host))
++  );
++  await Promise.all(
++    Array.from(sites, site =>
++      clear(callback =>
++        Services.clearData.deleteDataFromSite(site, {}, true, flags, callback)
++      )
++    )
++  );
++};
++
+ class BrowsingDataImpl {
+   constructor(extension) {
+     this.extension = extension;
+@@ -316,6 +351,8 @@ class BrowsingDataImpl {
+         return Promise.resolve();
+       case "serviceWorkers":
+         return clearServiceWorkers(options);
++      case "siteData":
++        return clearSiteData(options);
+       default:
+         return undefined;
+     }
+diff --git a/toolkit/components/extensions/schemas/browsing_data.json b/toolkit/components/extensions/schemas/browsing_data.json
+index ca6754aec30c..77084d923296 100644
+--- a/toolkit/components/extensions/schemas/browsing_data.json
++++ b/toolkit/components/extensions/schemas/browsing_data.json
+@@ -122,6 +122,11 @@
+             "type": "boolean",
+             "optional": true,
+             "description": "Service Workers."
++          },
++          "siteData": {
++            "type": "boolean",
++            "optional": true,
++            "description": "All storage of websites: local storage, IndexedDB, Cache API, the origin private file system and service workers. With <code>hostnames</code>, the whole site (registrable domain) of each hostname is cleared, including its subdomains and third-party storage partitioned under it. Does not support <code>since</code> or <code>cookieStoreId</code>."
+           }
+         }
+       }
+diff --git a/toolkit/components/extensions/test/mochitest/file_siteData.html b/toolkit/components/extensions/test/mochitest/file_siteData.html
+new file mode 100644
+index 000000000000..edfbe9421329
+--- /dev/null
++++ b/toolkit/components/extensions/test/mochitest/file_siteData.html
+@@ -0,0 +1,32 @@
++<!DOCTYPE html>
++<html lang="en">
++  <head>
++    <meta charset="utf-8">
++    <script>
++"use strict";
++
++(async () => {
++  localStorage.setItem("test", "test");
++
++  await new Promise(resolve => {
++    let request = indexedDB.open("WebExtensionTest", 1);
++    request.onupgradeneeded = () => {
++      request.result.createObjectStore("Objects").add("test", 0);
++    };
++    request.onsuccess = () => {
++      request.result.close();
++      resolve();
++    };
++  });
++
++  let cache = await caches.open("WebExtensionTest");
++  await cache.put("/test", new Response("test"));
++
++  window.postMessage("siteDataCreated", "*");
++})();
++    </script>
++  </head>
++  <body>
++    This is a test page.
++  </body>
++</html>
+diff --git a/toolkit/components/extensions/test/mochitest/mochitest-common.toml b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+index cacd34b4bfe4..6cb65f361c76 100644
+--- a/toolkit/components/extensions/test/mochitest/mochitest-common.toml
++++ b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+@@ -38,6 +38,7 @@ support-files = [
+   "file_simple_sharedworker.js",
+   "file_simple_webrequest_worker.html",
+   "file_simple_worker.js",
++  "file_siteData.html",
+   "file_slowed_document.sjs",
+   "file_streamfilter.txt",
+   "file_style_bad.css",
+@@ -170,6 +171,12 @@ skip-if = [
+ 
+ ["test_ext_browsingData_settings.html"]
+ 
++["test_ext_browsingData_siteData.html"]
++skip-if = [
++  "http2",
++  "http3",
++]
++
+ ["test_ext_canvas_resistFingerprinting.html"]
+ skip-if = [
+   "http2",
+diff --git a/toolkit/components/extensions/test/mochitest/test_ext_browsingData_siteData.html b/toolkit/components/extensions/test/mochitest/test_ext_browsingData_siteData.html
+new file mode 100644
+index 000000000000..edb3433c318c
+--- /dev/null
++++ b/toolkit/components/extensions/test/mochitest/test_ext_browsingData_siteData.html
+@@ -0,0 +1,132 @@
++<!-- Any copyright is dedicated to the Public Domain.
++   - http://creativecommons.org/publicdomain/zero/1.0/ -->
++<!DOCTYPE HTML>
++<html>
++<head>
++  <title>Test browsingData.remove siteData</title>
++  <script src="/tests/SimpleTest/SimpleTest.js"></script>
++  <script src="/tests/SimpleTest/ExtensionTestUtils.js"></script>
++  <script src="head.js"></script>
++  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
++</head>
++<body>
++
++<script type="text/javascript">
++"use strict";
++
++add_task(async function testSiteData() {
++  const ORIGINS = [
++    "https://example.com",
++    "https://example.org",
++    "https://test1.example.com",
++  ];
++
++  async function background(origins) {
++    const PAGE =
++      "/tests/toolkit/components/extensions/test/mochitest/file_siteData.html";
++
++    browser.test.onMessage.addListener(async options => {
++      await browser.browsingData.remove(options, { siteData: true });
++      let { test } = await browser.storage.local.get("test");
++      browser.test.sendMessage("siteDataRemoved", test);
++    });
++
++    await browser.test.assertRejects(
++      browser.browsingData.remove({ since: Date.now() }, { siteData: true }),
++      "Firefox does not support clearing siteData with 'since'.",
++      "Expected error received when using unimplemented parameter 'since'."
++    );
++    await browser.test.assertRejects(
++      browser.browsingData.remove(
++        { cookieStoreId: "firefox-default" },
++        { siteData: true }
++      ),
++      "Firefox does not support clearing siteData with 'cookieStoreId'.",
++      "Expected error received when using unimplemented parameter 'cookieStoreId'."
++    );
++
++    await browser.storage.local.set({ test: "test" });
++
++    let created = new Promise(resolve => {
++      let count = 0;
++      browser.runtime.onMessage.addListener(() => {
++        if (++count == origins.length) {
++          resolve();
++        }
++      });
++    });
++    let tabs = await Promise.all(
++      origins.map(origin => browser.tabs.create({ url: `${origin}${PAGE}` }))
++    );
++    await created;
++    await browser.tabs.remove(tabs.map(tab => tab.id));
++
++    browser.test.sendMessage("siteDataCreated");
++  }
++
++  function contentScript() {
++    // eslint-disable-next-line mozilla/balanced-listeners
++    window.addEventListener(
++      "message",
++      () => {
++        browser.runtime.sendMessage("siteDataCreated");
++      },
++      true
++    );
++  }
++
++  let extension = ExtensionTestUtils.loadExtension({
++    background: `(${background})(${JSON.stringify(ORIGINS)})`,
++    manifest: {
++      permissions: ["browsingData", "storage", "tabs"],
++      content_scripts: [
++        {
++          matches: ORIGINS.map(origin => `${origin}/*/file_siteData.html`),
++          js: ["script.js"],
++          run_at: "document_start",
++        },
++      ],
++    },
++    files: {
++      "script.js": contentScript,
++    },
++  });
++
++  // Listing every origin in the profile is a parent process only operation,
++  // so this has to run there rather than in our content process.
++  function getOrigins() {
++    return SpecialPowers.spawnChrome([ORIGINS], async origins => {
++      const result = await new Promise(resolve => {
++        Services.qms.listOrigins().callback = request =>
++          resolve(request.result);
++      });
++
++      return result.filter(origin => origins.includes(origin)).sort();
++    });
++  }
++
++  await extension.startup();
++  await extension.awaitMessage("siteDataCreated");
++
++  isDeeply(await getOrigins(), ORIGINS, "Site data has been stored.");
++
++  extension.sendMessage({ hostnames: ["test1.example.com"] });
++  await extension.awaitMessage("siteDataRemoved");
++
++  isDeeply(
++    await getOrigins(),
++    ["https://example.org"],
++    "Clearing a hostname removes every origin of its site and no others."
++  );
++
++  extension.sendMessage({});
++  let stored = await extension.awaitMessage("siteDataRemoved");
++
++  isDeeply(await getOrigins(), [], "All site data has been removed.");
++  is(stored, "test", "Extension storage has not been removed.");
++
++  await extension.unload();
++});
++</script>
++</body>
++</html>
+-- 
+2.50.1 (Apple Git-155)
+

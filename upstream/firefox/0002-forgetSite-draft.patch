@@ -1,0 +1,198 @@
+From f074c153fb9e996400ddbfdd6fd17acf4ccb4918 Mon Sep 17 00:00:00 2001
+From: Caleb Anderson <dirtyfilthee@gmail.com>
+Date: Sat, 12 Dec 2026 23:00:49 +1100
+Subject: [PATCH] DRAFT, reference only, do not submit: browsingData.forgetSite
+
+---
+ .../extensions/parent/ext-browsingData.js     |   7 ++
+ .../extensions/schemas/browsing_data.json     |  21 ++++
+ .../test/mochitest/mochitest-common.toml      |   2 +
+ .../test_ext_browsingData_forgetSite.html     | 106 ++++++++++++++++++
+ 4 files changed, 136 insertions(+)
+ create mode 100644 toolkit/components/extensions/test/mochitest/test_ext_browsingData_forgetSite.html
+
+diff --git a/toolkit/components/extensions/parent/ext-browsingData.js b/toolkit/components/extensions/parent/ext-browsingData.js
+index fa590196cae3..ab090466113e 100644
+--- a/toolkit/components/extensions/parent/ext-browsingData.js
++++ b/toolkit/components/extensions/parent/ext-browsingData.js
+@@ -7,6 +7,8 @@
+ ChromeUtils.defineESModuleGetters(this, {
+   // This helper contains the platform-specific bits of browsingData.
+   BrowsingDataDelegate: "resource:///modules/ExtensionBrowsingData.sys.mjs",
++  ForgetAboutSite:
++    "moz-src:///toolkit/components/forgetaboutsite/ForgetAboutSite.sys.mjs",
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+   ServiceWorkerCleanUp:
+     "moz-src:///toolkit/components/cleardata/ServiceWorkerCleanUp.sys.mjs",
+@@ -428,6 +430,11 @@ this.browsingData = class extends ExtensionAPI {
+         settings() {
+           return impl.settings();
+         },
++        forgetSite(hostname) {
++          return ForgetAboutSite.removeDataFromBaseDomain(hostname).catch(() =>
++            Promise.reject({ message: `Forgetting ${hostname} failed` })
++          );
++        },
+         remove(options, dataToRemove) {
+           return impl.doRemoval(options, dataToRemove);
+         },
+diff --git a/toolkit/components/extensions/schemas/browsing_data.json b/toolkit/components/extensions/schemas/browsing_data.json
+index 77084d923296..8ff3e42bd109 100644
+--- a/toolkit/components/extensions/schemas/browsing_data.json
++++ b/toolkit/components/extensions/schemas/browsing_data.json
+@@ -163,6 +163,27 @@
+           }
+         ]
+       },
++      {
++        "name": "forgetSite",
++        "description": "Clears everything Firefox has stored about a site, as the 'Forget About This Site' command does: history, downloads, cookies, cache, site storage, permissions, per-site preferences and security state such as HSTS. The whole site (registrable domain) of the hostname is cleared, including its subdomains and third-party data partitioned under it.",
++        "type": "function",
++        "async": "callback",
++        "parameters": [
++          {
++            "name": "hostname",
++            "type": "string",
++            "format": "hostname",
++            "description": "A hostname of the site to forget."
++          },
++          {
++            "name": "callback",
++            "type": "function",
++            "description": "Called when the site has been forgotten.",
++            "optional": true,
++            "parameters": []
++          }
++        ]
++      },
+       {
+         "name": "remove",
+         "description": "Clears various types of browsing data stored in a user's profile.",
+diff --git a/toolkit/components/extensions/test/mochitest/mochitest-common.toml b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+index 6cb65f361c76..fc9d6a149811 100644
+--- a/toolkit/components/extensions/test/mochitest/mochitest-common.toml
++++ b/toolkit/components/extensions/test/mochitest/mochitest-common.toml
+@@ -147,6 +147,8 @@ skip-if = [
+   "os == 'android'", # bug 1876317
+ ]
+ 
++["test_ext_browsingData_forgetSite.html"]
++
+ ["test_ext_browsingData_indexedDB.html"]
+ skip-if = [
+   "http2",
+diff --git a/toolkit/components/extensions/test/mochitest/test_ext_browsingData_forgetSite.html b/toolkit/components/extensions/test/mochitest/test_ext_browsingData_forgetSite.html
+new file mode 100644
+index 000000000000..85b0d5d3418d
+--- /dev/null
++++ b/toolkit/components/extensions/test/mochitest/test_ext_browsingData_forgetSite.html
+@@ -0,0 +1,106 @@
++<!-- Any copyright is dedicated to the Public Domain.
++   - http://creativecommons.org/publicdomain/zero/1.0/ -->
++<!DOCTYPE HTML>
++<html>
++<head>
++  <title>Test browsingData.forgetSite</title>
++  <script src="/tests/SimpleTest/SimpleTest.js"></script>
++  <script src="/tests/SimpleTest/ExtensionTestUtils.js"></script>
++  <script src="head.js"></script>
++  <link rel="stylesheet" type="text/css" href="/tests/SimpleTest/test.css" />
++</head>
++<body>
++
++<script type="text/javascript">
++"use strict";
++
++add_task(async function testForgetSite() {
++  const HOSTS = ["example.com", "test1.example.com", "example.org"];
++
++  function addSiteState(hosts) {
++    return SpecialPowers.spawnChrome([hosts], async hosts => {
++      const sss = Cc["@mozilla.org/ssservice;1"].getService(
++        Ci.nsISiteSecurityService
++      );
++      for (let host of hosts) {
++        let uri = Services.io.newURI(`https://${host}`);
++        sss.processHeader(uri, "max-age=1000;", {});
++        Services.perms.addFromPrincipal(
++          Services.scriptSecurityManager.createContentPrincipal(uri, {}),
++          "geo",
++          Services.perms.ALLOW_ACTION
++        );
++      }
++    });
++  }
++
++  function getSiteState(hosts) {
++    return SpecialPowers.spawnChrome([hosts], async hosts => {
++      const sss = Cc["@mozilla.org/ssservice;1"].getService(
++        Ci.nsISiteSecurityService
++      );
++      let state = {};
++      for (let host of hosts) {
++        let uri = Services.io.newURI(`https://${host}`);
++        let principal = Services.scriptSecurityManager.createContentPrincipal(
++          uri,
++          {}
++        );
++        state[host] = {
++          hsts: sss.isSecureURI(uri, {}),
++          permission:
++            Services.perms.testExactPermissionFromPrincipal(principal, "geo") ==
++            Services.perms.ALLOW_ACTION,
++        };
++      }
++      return state;
++    });
++  }
++
++  const STORED = { hsts: true, permission: true };
++  const REMOVED = { hsts: false, permission: false };
++
++  let extension = ExtensionTestUtils.loadExtension({
++    async background() {
++      await browser.browsingData.forgetSite("test1.example.com");
++      browser.test.sendMessage("forgotten");
++    },
++    manifest: {
++      permissions: ["browsingData"],
++    },
++  });
++
++  await addSiteState(HOSTS);
++  isDeeply(
++    await getSiteState(HOSTS),
++    {
++      "example.com": STORED,
++      "test1.example.com": STORED,
++      "example.org": STORED,
++    },
++    "Site state has been stored."
++  );
++
++  await extension.startup();
++  await extension.awaitMessage("forgotten");
++
++  isDeeply(
++    await getSiteState(HOSTS),
++    {
++      "example.com": REMOVED,
++      "test1.example.com": REMOVED,
++      "example.org": STORED,
++    },
++    "Forgetting a hostname removes the state of its site and no others."
++  );
++
++  await extension.unload();
++  await SpecialPowers.spawnChrome([], () =>
++    ChromeUtils.importESModule(
++      "moz-src:///toolkit/components/forgetaboutsite/ForgetAboutSite.sys.mjs"
++    ).ForgetAboutSite.removeDataFromBaseDomain("example.org")
++  );
++});
++</script>
++</body>
++</html>
+-- 
+2.50.1 (Apple Git-155)
+
