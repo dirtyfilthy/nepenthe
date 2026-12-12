@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Nepenthe",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Disappearing history for Firefox: visits older than a time limit, and the cookies, local storage and cache of sites you haven't visited since, are deleted automatically.",
   "homepage_url": "https://github.com/dirtyfilthy/nepenthe",
   "browser_specific_settings": {

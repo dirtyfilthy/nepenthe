@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.7 (2026-12-12)
 
 - **The settings page says what stays behind.** Under "What disappears" it now notes that Firefox keeps a folder named after each site that stored something, and site permissions, with a link to the full list of what Nepenthe can't erase.
 - The description in Firefox's add-ons manager names what is deleted (history, cookies, local storage and cache) instead of saying "site data", because Firefox doesn't let an extension delete everything a site stores.
