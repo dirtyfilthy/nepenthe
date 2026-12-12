@@ -12,6 +12,7 @@ test("every wiki page can be built from the README as it is now", async () => {
   const files = buildWiki(readFileSync(join(__dirname, "..", "README.md"), "utf8"), REPO);
   assert.deepEqual(Object.keys(files).sort(), [
     "Bad-night.md",
+    "Clear-leftover-site-storage.md",
     "Development.md",
     "Home.md",
     "Install-from-source.md",

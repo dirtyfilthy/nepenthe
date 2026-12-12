@@ -4,7 +4,7 @@
 // Usage: FIREFOX=/path/to/firefox node test/e2e.mjs
 import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, writeFileSync, rmSync, readFileSync, copyFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,6 +139,15 @@ async function inspect(name) {
   return r;
 }
 
+// What a site's storage folder in the profile holds: null if there is no folder,
+// else its parts ("ls", "idb", ...). Firefox names the folder after the site.
+function storageFolder(name) {
+  const root = join(profile, "storage", "default");
+  let folder;
+  try { folder = readdirSync(root).find((d) => d.startsWith(`http+++${name}.test+`)); } catch {}
+  return folder ? readdirSync(join(root, folder)).filter((f) => !f.startsWith(".")).sort() : null;
+}
+
 // Counts saved form history by reading a copy of the profile's database.
 function formHistoryCount() {
   const dir = mkdtempSync(join(tmpdir(), "nepenthe-fh-"));
@@ -220,6 +229,7 @@ try {
   log("waiting 70s so both age past the 1 minute limit");
   await sleep(70_000);
   await send("browsingContext.close", { context: await visit("fresh") });
+  assert.deepEqual(storageFolder("old"), ["idb", "ls"], "old.test's storage is on disk before the sweep");
 
   // A container that holds cookies but has no tab open. Firefox leaves such a store
   // out of getAllCookieStores(), so the sweep has to find it another way.
@@ -258,6 +268,11 @@ try {
 
   const stored = await evalIn(opt, `browser.storage.local.get()`);
   assert.ok(!JSON.stringify(stored).includes(".test"), "extension storage must not record sites");
+
+  // Firefox empties the folder but leaves it, named after the site: the README's
+  // "What it can't erase" says so. If this fails because the folder is gone, Firefox
+  // has got better and the README can say less. Checked before old.test is opened again.
+  assert.deepEqual(storageFolder("old"), [], "old.test's storage folder is emptied but stays");
 
   const oldData = await inspect("old");
   const freshData = await inspect("fresh");
