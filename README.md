@@ -110,6 +110,23 @@ npm run wiki                # show what the wiki would gain from this README; ad
 
 The [wiki](https://github.com/dirtyfilthy/nepenthe/wiki) is a copy of this README, one section per page, built by `tools/wiki.mjs`. Edit the README, not the wiki: the next `npm run wiki -- --push` overwrites the wiki's pages.
 
+### Deep clean
+
+`tools/deep_clean.py` removes what [Firefox won't let an extension delete](#what-it-cant-erase). It isn't part of the extension and isn't on addons.mozilla.org: it edits the profile's files directly, so it runs from a checkout, on macOS, with Python 3 and nothing else. It can only change anything while Firefox is closed.
+
+It reads Nepenthe's limit and keep list from the profile and counts a site as active the way the extension does: visited within the limit, on the keep list, or open in a tab. For every other site it deletes the storage folders (third-party ones filed under it too), permissions, bounce-tracking record, per-site preferences such as zoom, HSTS and Alt-Svc records, service worker records and unused favicons. It also deletes page-interaction records and thumbnails older than the limit, and the session backups Firefox keeps from before each update.
+
+```bash
+python3 tools/deep_clean.py preview     # counts of what a clean would remove; changes nothing. --sites names the sites
+python3 tools/deep_clean.py clean       # clean now; refuses while Firefox is open
+python3 tools/deep_clean.py restart     # quit Firefox, clean, reopen it with its tabs
+python3 tools/deep_clean.py install     # once a day, ask to do that; `uninstall` removes it
+```
+
+`install` copies the script to `~/Library/Application Support/nepenthe-deep-clean/` and adds a launchd job that checks every hour. When the last clean is more than 24 hours old it cleans silently if Firefox is closed. If Firefox is open it asks, with **Clean and restart** and **Later**; Later waits three hours before asking again.
+
+It records the time and the counts of the last clean, never site names. Copies of the databases it edits are kept in the same folder until the next clean replaces them, so one bad run can be undone; those copies do name sites, and `--no-backup` skips them. Deleted storage folders aren't copied.
+
 ### Releasing
 
 Add-on reviews on addons.mozilla.org are done by people and can take days to weeks, so release in batches: about once a month, once there's something polished, and never while a version is still waiting for review. Uploading a newer listed version can cost the add-on its place in the queue. Between releases, try changes with `npm start`, or with `npm run sign` and `npm run install-signed` for a build that stays installed. Unlisted builds are signed automatically, with no reviewer and nothing published, so they're fine at any time.
