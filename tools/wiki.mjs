@@ -72,6 +72,12 @@ const GROUPS = [
           `${section(r, "Development").body}\n\n## Layout\n\n${section(r, "Development", "Layout").body}\n\nReleases are covered in [[Releasing]].`,
       },
       {
+        title: "Deep clean",
+        blurb: "a script for macOS that removes what an extension can't, while Firefox is closed.",
+        anchors: ["Deep clean"],
+        from: (r) => section(r, "Development", "Deep clean").body,
+      },
+      {
         title: "Releasing",
         blurb: "how a version gets to addons.mozilla.org.",
         anchors: ["Releasing"],

@@ -13,6 +13,7 @@ test("every wiki page can be built from the README as it is now", async () => {
   assert.deepEqual(Object.keys(files).sort(), [
     "Bad-night.md",
     "Clear-leftover-site-storage.md",
+    "Deep-clean.md",
     "Development.md",
     "Home.md",
     "Install-from-source.md",
